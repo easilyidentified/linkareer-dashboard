@@ -2,7 +2,7 @@ name: Collect and publish
 
 on:
   schedule:
-    - cron: "*/30 * * * *"   # GitHub may start scheduled runs late
+    - cron: "7,37 * * * *"   # off the hour: GitHub drops or delays runs scheduled at :00 and :30
   workflow_dispatch:
 
 permissions:

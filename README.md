@@ -1,6 +1,9 @@
 # 링커리어 공고 대시보드
 
 [![다운로드](https://img.shields.io/badge/다운로드-ZIP_파일_받기-2ea44f?style=for-the-badge)](https://github.com/easilyidentified/linkareer-dashboard/archive/refs/heads/main.zip)
+[![웹에서 보기](https://img.shields.io/badge/웹에서_보기-설치_없이_바로-0969da?style=for-the-badge)](https://easilyidentified.github.io/linkareer-dashboard/)
+
+설치 없이 보려면 **웹에서 보기**를 누른다. 30분마다 자동으로 새 공고가 반영된다. 자기 키워드로 점수를 바꾸려면 아래 순서대로 내 컴퓨터에 설치한다.
 
 링커리어(linkareer.com) 공고를 로컬 DB에 모아두고, 브라우저에서 조건을 바꿔가며
 즉시 탐색하는 개인용 대시보드. 필터를 조작할 때 **네트워크 요청이 0회** 발생한다

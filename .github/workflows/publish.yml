@@ -1,0 +1,66 @@
+name: Collect and publish
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # GitHub may start scheduled runs late
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One run at a time: two collectors would write the same database.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240   # the first run fetches every posting body (about 95 minutes)
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      - name: Restore database from the previous run
+        uses: actions/cache/restore@v6
+        with:
+          path: linkareer.db
+          key: db-${{ github.run_id }}
+          restore-keys: db-
+
+      - name: Collect (new postings, bodies, closed postings)
+        run: python collect.py --refresh
+
+      - name: Drop view-count history (the dashboard does not use it)
+        if: always()
+        run: python -c "import sqlite3; c=sqlite3.connect('linkareer.db'); c.execute('DELETE FROM snapshots'); c.commit(); c.execute('VACUUM')"
+
+      # Saved even when collection stops midway, so the next run resumes.
+      - name: Save database for the next run
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: linkareer.db
+          key: db-${{ github.run_id }}
+
+      - run: python build.py
+
+      - name: Assemble site
+        run: |
+          mkdir _site
+          cp dashboard.html _site/index.html
+          cp data.json meta.json _site/
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5

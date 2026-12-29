@@ -1,8 +1,88 @@
 # 링커리어 공고 대시보드
 
+[![다운로드](https://img.shields.io/badge/다운로드-ZIP_파일_받기-2ea44f?style=for-the-badge)](https://github.com/easilyidentified/linkareer-dashboard/archive/refs/heads/main.zip)
+
 링커리어(linkareer.com) 공고를 로컬 DB에 모아두고, 브라우저에서 조건을 바꿔가며
 즉시 탐색하는 개인용 대시보드. 필터를 조작할 때 **네트워크 요청이 0회** 발생한다
 (측정값: 5,731건 대상 필터링 5.3ms).
+
+## 처음 쓰는 사람을 위한 설치 순서 (Windows)
+
+컴퓨터에 아무것도 설치되어 있지 않다고 가정한다. 위에서부터 차례로 따라 하면 된다.
+
+### 1단계. 파이썬 설치
+
+1. https://www.python.org/downloads/ 에 들어가 노란색 **Download Python** 버튼을 누른다.
+2. 받은 설치 파일을 실행한다.
+3. 설치 창 맨 아래 **Add python.exe to PATH** 칸을 **반드시 체크**한다.
+   이걸 빼먹으면 뒤 단계가 전부 안 된다.
+4. **Install Now** 를 누르고, 끝나면 **Close** 를 누른다.
+
+### 2단계. 이 프로그램 받기
+
+1. 이 페이지 맨 위 초록색 **다운로드** 버튼을 누른다.
+   `linkareer-dashboard-main.zip` 파일이 `다운로드` 폴더에 받아진다.
+2. 받은 파일을 마우스 오른쪽 버튼으로 누르고 **압축 풀기**(모두 압축 풀기)를 고른다.
+3. 풀린 `linkareer-dashboard-main` 폴더를 `문서` 폴더처럼 찾기 쉬운 곳으로 옮긴다.
+
+### 3단계. 명령 창 열기
+
+1. `linkareer-dashboard-main` 폴더를 연다. `collect.py`, `serve.py` 같은 파일이 보여야 한다.
+   (폴더 안에 같은 이름의 폴더가 하나 더 있으면 그 안으로 한 번 더 들어간다.)
+2. 창 위쪽의 **주소 표시줄**(폴더 경로가 적힌 칸)을 한 번 누른다.
+3. `cmd` 라고 입력하고 Enter 를 누른다. 검은색 명령 창이 뜬다.
+
+### 4단계. 필요한 부품 설치 (처음 한 번만)
+
+검은 창에 아래 한 줄을 그대로 입력하고 Enter 를 누른다.
+
+```
+pip install -r requirements.txt
+```
+
+`Successfully installed` 가 나오면 끝난 것이다.
+
+> `'pip'은(는) 내부 또는 외부 명령...이 아닙니다` 라고 나오면 1단계의 PATH 체크를
+> 빼먹은 것이다. 파이썬을 지우고 1단계부터 다시 한다.
+
+### 5단계. 공고 받아오기 (처음 한 번만)
+
+아래 두 줄을 한 줄씩 차례로 입력한다. 첫 줄은 1분쯤 걸린다.
+
+```
+python collect.py --full --lists-only
+python build.py
+```
+
+`data.json 생성: 약 2,900건` 같은 문구가 나오면 성공이다.
+
+### 6단계. 대시보드 열기
+
+```
+python serve.py
+```
+
+브라우저가 자동으로 열리고 공고 목록이 보인다.
+끝낼 때는 검은 창을 닫으면 된다.
+
+### 다음부터는
+
+3단계(명령 창 열기) 후 `python serve.py` 한 줄만 입력하면 된다.
+
+### 더 하면 좋은 것 (선택)
+
+- **공고 본문까지 받기** — 5단계는 제목만 받는다. 본문 검색까지 쓰려면
+  `python collect.py --full` 을 돌린다. 약 95분 걸리고, 중간에 창을 닫아도
+  다음에 이어서 받는다. 끝나면 `python build.py` 를 한 번 더 돌린다.
+- **자동으로 새 공고 받기** — 폴더 안 `register_tasks.bat` 를 더블클릭한다.
+  그 뒤로는 컴퓨터가 켜져 있는 동안 알아서 새 공고를 받아온다.
+  끄려면 `unregister_tasks.bat` 를 더블클릭한다.
+- **내 관심 분야로 바꾸기** — `profile.yaml` 을 메모장으로 열어 키워드를 고친 뒤
+  `python build.py` 를 다시 돌린다. 아래 "조건 바꾸기" 참고.
+
+---
+
+아래부터는 자세한 설명이다.
 
 ## 매일 쓰는 법
 

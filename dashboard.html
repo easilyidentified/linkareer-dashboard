@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>링커리어 공고 대시보드</title>
+<style>
+/* ═══ 색 ═══
+   두 가지 신호색만 쓴다. 각각 뜻이 있고, 뜻 밖에서는 쓰지 않는다.
+     크림슨 = 마감이 임박했다
+     골드   = 내 조건에 맞는다
+   나머지는 전부 잉크와 회색.                                          */
+:root{
+  --ink:#0d1420; --ink2:#141d2c; --ink3:#1c2637; --rule:#26334a; --rule2:#334158;
+  --fg:#e8edf5; --muted:#93a3bd; --dim:#6f80a0;
+  --crimson:#f2536b; --crimson-dim:#8e2f3d; --crimson-fg:#1a0508;
+  --gold:#f0b429; --gold-dim:#7a5c12; --gold-fg:#1a1204;
+  --bar:#33425c;
+}
+:root[data-theme="light"]{
+  --ink:#eef1f7; --ink2:#ffffff; --ink3:#f4f6fa; --rule:#d5dce8; --rule2:#bcc7da;
+  --fg:#0d1420; --muted:#4d5c76; --dim:#68789a;
+  --crimson:#a3132b; --crimson-dim:#e8b8c0; --crimson-fg:#ffffff;
+  --gold:#8a6100; --gold-dim:#e8d29a; --gold-fg:#ffffff;
+  --bar:#c3ccdc;
+}
+
+/* ═══ 활자 ═══
+   숫자는 전부 모노스페이스. D-day 가 세로로 줄맞춰져 스캔이 빨라진다. */
+:root{
+  --ui:"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --num:"Cascadia Mono",Consolas,"SF Mono",ui-monospace,monospace;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--ink);color:var(--fg);font:13px/1.45 var(--ui);overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+.n{font-family:var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+#app{display:flex;flex-direction:column;height:100vh}
+
+/* ── 배너 ── */
+#banner{display:none;align-items:center;gap:12px;padding:8px 18px;
+  background:var(--gold);color:var(--gold-fg);font-weight:700}
+#banner button{background:var(--gold-fg);color:var(--gold);border:0;border-radius:3px;
+  padding:3px 11px;cursor:pointer;font-weight:700}
+
+/* ── 머리말 ── */
+header{background:var(--ink2);border-bottom:1px solid var(--rule);padding:9px 18px 0}
+.hrow{display:flex;align-items:baseline;gap:20px;flex-wrap:wrap}
+.mark{font-size:14px;font-weight:800;letter-spacing:-.04em;white-space:nowrap}
+.mark em{font-style:normal;color:var(--dim);font-weight:600;margin-left:7px;
+  font-size:11px;letter-spacing:0}
+.figs{display:flex;gap:18px;flex:1;flex-wrap:wrap}
+.fig{display:flex;align-items:baseline;gap:5px}
+.fig b{font-family:var(--num);font-variant-numeric:tabular-nums;
+  font-size:14px;font-weight:700;letter-spacing:-.03em}
+.fig span{color:var(--dim);font-size:10.5px}
+.fig.c b{color:var(--crimson)} .fig.g b{color:var(--gold)}
+.hmeta{color:var(--dim);font-size:10.5px;font-family:var(--num);white-space:nowrap}
+.tbtn{background:none;border:1px solid var(--rule2);border-radius:3px;
+  padding:3px 9px;cursor:pointer;font-size:11px;color:var(--muted)}
+.tbtn:hover{border-color:var(--gold);color:var(--gold)}
+
+/* ── 시그니처: 마감 활주로 ── */
+#runway{padding:9px 0 0}
+.rwhead{display:flex;align-items:baseline;gap:9px;margin-bottom:5px;flex-wrap:wrap}
+.rwhead h2{font-size:10.5px;font-weight:700;letter-spacing:.13em;color:var(--dim)}
+.rwhead .lg{display:flex;gap:11px;font-size:10px;color:var(--dim)}
+.rwhead .lg i{display:inline-block;width:7px;height:7px;margin-right:4px;font-style:normal}
+.rwhead .lg .g{background:var(--gold)} .rwhead .lg .b{background:var(--bar)}
+/* 막대를 화면 전폭에 늘리면 차트가 아니라 색 덩어리로 읽힌다. 폭을 묶는다. */
+#bars,#ticks{max-width:820px}
+#bars{display:flex;align-items:flex-end;gap:3px;height:44px;
+  border-bottom:1px solid var(--rule2)}
+.col{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;
+  cursor:pointer;position:relative;opacity:.32;transition:opacity .12s}
+.col.on,.col:hover{opacity:1}
+.col:hover .seg{background:var(--fg)}
+/* 임박은 '왼쪽'이라는 자리가 이미 말한다. 막대에까지 크림슨을 쓰지 않는다. */
+.col .seg{background:var(--bar);min-height:0}
+.col .seg.m{background:var(--gold);min-height:3px}
+.col .zero{height:1px;background:var(--rule2)}
+.col.cursor::after{content:"";position:absolute;inset:-4px -2px 0 -2px;
+  border:1px solid var(--gold);border-bottom:0}
+#ticks{display:flex;height:16px;align-items:center;font-family:var(--num);
+  font-size:9.5px;color:var(--dim);position:relative}
+#ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+#ticks span:first-child{transform:none}
+#ticks .soonline{position:absolute;left:0;top:0;height:2px;background:var(--crimson)}
+@media(prefers-reduced-motion:no-preference){
+  .col .seg{animation:rise .34s cubic-bezier(.2,.8,.3,1) backwards}
+}
+@keyframes rise{from{transform:scaleY(0);transform-origin:bottom}}
+
+/* ── 본체 ── */
+main{display:grid;grid-template-columns:222px minmax(0,1fr) 0;flex:1;min-height:0}
+main.open{grid-template-columns:222px minmax(0,1fr) 372px}
+
+aside{background:var(--ink2);border-right:1px solid var(--rule);overflow-y:auto;padding:13px}
+.fg{margin-bottom:15px}
+.lbl{display:block;font-size:9.5px;font-weight:700;letter-spacing:.13em;
+  color:var(--dim);margin-bottom:6px}
+aside input[type=text]{width:100%;background:var(--ink);border:1px solid var(--rule);
+  border-radius:3px;padding:6px 8px}
+aside input[type=text]:focus{outline:0;border-color:var(--gold)}
+aside input[type=text]::placeholder{color:var(--dim)}
+.hint{color:var(--dim);font-size:10px;margin-top:5px;line-height:1.4}
+.cb{display:flex;align-items:center;gap:8px;padding:3px 0;cursor:pointer}
+.cb input{accent-color:var(--gold);cursor:pointer}
+.cb .ct{margin-left:auto;color:var(--dim);font-family:var(--num);font-size:10.5px}
+input[type=range]{width:100%;accent-color:var(--gold)}
+.rh{display:flex;justify-content:space-between;align-items:baseline}
+.rh b{font-family:var(--num);font-size:10.5px;font-weight:600;color:var(--gold)}
+select{width:100%;background:var(--ink);border:1px solid var(--rule);
+  border-radius:3px;padding:6px 8px;cursor:pointer}
+/* 업종·기업형태는 칩으로 고른다. 아무것도 안 고르면 전체다. */
+.pick{display:flex;flex-wrap:wrap;gap:3px}
+.pk{border:1px solid var(--rule);border-radius:3px;padding:2px 6px;cursor:pointer;
+  font-size:10.5px;color:var(--muted);background:none;line-height:1.5}
+.pk:hover{border-color:var(--gold);color:var(--gold)}
+.pk.on{background:var(--gold);border-color:var(--gold);color:var(--gold-fg);font-weight:700}
+.pk .k{font-family:var(--num);opacity:.6;margin-left:4px}
+.pk.dim{opacity:.45}
+.clr{cursor:pointer;color:var(--dim)!important;font-weight:600}
+.clr:hover{color:var(--crimson)!important}
+.clr.act{color:var(--gold)!important}
+#reset{width:100%;background:none;border:1px solid var(--rule);border-radius:3px;
+  padding:7px;cursor:pointer;color:var(--muted);font-size:11.5px;letter-spacing:.04em}
+#reset:hover{border-color:var(--crimson);color:var(--crimson)}
+
+/* ── 원장 ── */
+#listwrap{overflow-y:auto;padding:0 14px}
+#bar{display:flex;justify-content:space-between;align-items:baseline;
+  padding:9px 2px 7px;color:var(--dim);font-size:10.5px;
+  position:sticky;top:0;background:var(--ink);z-index:2;
+  border-bottom:1px solid var(--rule)}
+#bar .n{color:var(--fg);font-weight:700;font-size:12px}
+#orgpill{margin-right:auto;margin-left:10px}
+#orgpill button{background:var(--gold);color:var(--gold-fg);border:0;border-radius:3px;
+  padding:1px 7px;cursor:pointer;font-size:10.5px;font-weight:700}
+#orgpill button::after{content:" ✕";opacity:.7}
+
+/* 회사별 묶기 — 회사가 머리글, 그 아래 그 회사 공고가 붙는다 */
+.gh{display:flex;align-items:baseline;gap:9px;padding:11px 2px 5px;
+  border-bottom:1px solid var(--rule2);margin-top:6px}
+.gh:first-child{margin-top:0}
+.gh .gn{font-size:13px;font-weight:700;cursor:pointer}
+.gh .gn:hover{color:var(--gold)}
+.gh .gc{font-family:var(--num);font-size:10.5px;color:var(--gold);font-weight:700}
+.gh .gm{font-family:var(--num);font-size:10.5px;color:var(--dim);margin-left:auto}
+.grouped .row{padding-left:14px}
+/* 묶은 상태에선 머리글이 이미 회사와 건수를 말한다 */
+.grouped .omore{display:none}
+.orgbtn{background:none;border:0;padding:0;font:inherit;color:var(--fg);
+  font-weight:600;cursor:pointer;text-align:left}
+.orgbtn:hover{color:var(--gold);text-decoration:underline}
+.omore{font-family:var(--num);color:var(--gold);font-size:10.5px;cursor:pointer}
+.omore:hover{text-decoration:underline}
+.imgonly{border:1px dashed var(--rule2);border-radius:3px;padding:0 5px;
+  font-size:10px;color:var(--dim);cursor:help}
+
+/* 카드는 원장의 한 행이다. 좌측 거터에 D-day 와 스코어가 세로로 줄맞춰진다. */
+.row{display:grid;grid-template-columns:54px minmax(0,1fr);gap:13px;
+  padding:9px 2px 10px;border-bottom:1px solid var(--rule);
+  border-left:2px solid transparent;cursor:pointer;margin-left:-2px;padding-left:8px}
+.row:hover{background:var(--ink2)}
+.row.sel{background:var(--ink2);border-left-color:var(--gold)}
+.row.soon{border-left-color:var(--crimson)}
+.row.match:not(.soon){border-left-color:var(--gold-dim)}
+
+.gut{text-align:right;border-right:1px solid var(--rule);padding-right:12px;
+  padding-top:1px}
+.dd{font-family:var(--num);font-size:15px;font-weight:700;letter-spacing:-.05em;
+  color:var(--muted);display:block;line-height:1}
+.dd.soon{color:var(--crimson)}
+.dd.near{color:var(--gold)}
+.dd.always{font-size:11px;font-weight:600;letter-spacing:0;font-family:var(--ui)}
+.sc{font-family:var(--num);font-size:10.5px;font-weight:600;color:var(--dim);
+  display:block;margin-top:6px}
+.sc.hi{color:var(--gold)}
+
+.ttl{font-size:13.5px;font-weight:600;line-height:1.35}
+.new{display:inline-block;border:1px solid var(--rule2);border-radius:2px;
+  padding:0 4px;font-size:9px;font-weight:700;letter-spacing:.09em;
+  color:var(--muted);vertical-align:2px;margin-right:5px}
+.meta{display:flex;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin-top:3px}
+.meta .org{color:var(--fg);font-weight:600}
+.meta .cat{color:var(--dim)}
+.meta .num{font-family:var(--num);color:var(--dim)}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.chip{border:1px solid var(--rule2);border-radius:2px;padding:0 5px;
+  font-size:10px;color:var(--muted)}
+.chip.t{border-color:var(--gold-dim);color:var(--gold)}
+.chip.neg{border-color:var(--crimson-dim);color:var(--crimson)}
+.prev{color:var(--dim);font-size:11px;line-height:1.5;margin-top:6px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#more{width:100%;background:none;border:1px solid var(--rule);border-radius:3px;
+  padding:9px;cursor:pointer;margin:12px 0 24px;color:var(--muted);font-size:11.5px}
+#more:hover{border-color:var(--gold);color:var(--gold)}
+.empty{text-align:center;color:var(--dim);padding:56px 20px;line-height:1.8}
+
+/* ── 상세 ── */
+#detail{background:var(--ink2);border-left:1px solid var(--rule);
+  overflow-y:auto;padding:15px;display:none}
+main.open #detail{display:block}
+.dtop{display:flex;gap:10px;align-items:flex-start;margin-bottom:12px}
+.dtop h2{font-size:15px;line-height:1.4;font-weight:700;flex:1}
+#dclose{background:none;border:1px solid var(--rule2);border-radius:3px;
+  padding:2px 8px;cursor:pointer;color:var(--muted);font-size:11px;flex-shrink:0}
+#dclose:hover{border-color:var(--crimson);color:var(--crimson)}
+.dkv{display:grid;grid-template-columns:52px 1fr;gap:5px 12px;font-size:11.5px;
+  padding:11px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.dkv dt{color:var(--dim)}
+.dkv dd{font-family:var(--num);font-variant-numeric:tabular-nums}
+.dkv dd.tx{font-family:var(--ui)}
+.dsec{font-size:9.5px;font-weight:700;letter-spacing:.13em;color:var(--dim);
+  margin:14px 0 7px}
+.dbody{color:var(--muted);font-size:11.5px;line-height:1.65;white-space:pre-wrap;
+  word-break:break-word}
+.dlinks{display:flex;gap:7px;margin-top:15px}
+.dlinks a{flex:1;text-align:center;background:var(--gold);color:var(--gold-fg);
+  text-decoration:none;border-radius:3px;padding:9px;font-weight:700;font-size:12px}
+.dlinks a.alt{background:none;color:var(--muted);border:1px solid var(--rule2)}
+.dlinks a.alt:hover{border-color:var(--gold);color:var(--gold)}
+
+@media(max-width:920px){
+  body{overflow:auto}
+  main,main.open{display:block}
+  aside{border-right:0;border-bottom:1px solid var(--rule);overflow:visible}
+  #listwrap{overflow:visible}
+  main.open #detail{border-left:0;border-top:1px solid var(--rule)}
+  .figs{gap:12px}
+  .rwhead .lg,.rwhead .hmeta{display:none}   /* 좁은 화면에선 막대만 남긴다 */
+  #ticks span:last-child{transform:translateX(-100%)}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="banner"><span id="btext"></span><button id="breload">새로고침</button></div>
+
+  <header>
+    <div class="hrow">
+      <div class="mark">링커리어 공고<em>지원 선별</em></div>
+      <div class="figs">
+        <div class="fig"><b id="f-total">–</b><span>전체</span></div>
+        <div class="fig"><b id="f-new">–</b><span>오늘 등록</span></div>
+        <div class="fig c"><b id="f-soon">–</b><span>D-3 이내</span></div>
+        <div class="fig g"><b id="f-match">–</b><span>조건 매칭</span></div>
+      </div>
+      <span class="hmeta" id="f-gen"></span>
+      <button class="tbtn" id="theme">라이트</button>
+    </div>
+
+    <div id="runway">
+      <div class="rwhead">
+        <h2>마감 활주로 · 앞으로 21일</h2>
+        <span class="hmeta" id="rwnote"></span>
+        <span class="lg"><span><i class="g"></i>내 조건</span><span><i class="b"></i>그 외</span></span>
+        <span class="hmeta">막대를 누르면 그 날짜까지 좁혀진다</span>
+      </div>
+      <div id="bars"></div>
+      <div id="ticks"></div>
+    </div>
+  </header>
+
+  <main id="main">
+    <aside>
+      <div class="fg" id="catbox" hidden>
+        <span class="lbl">카테고리</span>
+        <div id="cats"></div>
+      </div>
+
+      <div class="fg">
+        <div class="rh"><span class="lbl">업종</span><b id="indall" class="clr">전체</b></div>
+        <div id="inds" class="pick"></div>
+      </div>
+
+      <div class="fg">
+        <div class="rh"><span class="lbl">기업 형태</span><b id="otall" class="clr">전체</b></div>
+        <div id="ots" class="pick"></div>
+      </div>
+
+      <div class="fg">
+        <label class="lbl" for="q">키워드 · 제목+본문 · 공백은 AND</label>
+        <input type="text" id="q" placeholder="컨설팅 인턴">
+        <div class="hint" id="qhint"></div>
+      </div>
+
+      <div class="fg">
+        <label class="lbl" for="ex">제외할 말</label>
+        <input type="text" id="ex" placeholder="체험단 기자단">
+      </div>
+
+      <div class="fg">
+        <div class="rh"><label class="lbl" for="dmax">마감까지</label><b id="dmaxv"></b></div>
+        <input type="range" id="dmax" min="0" max="90" value="90">
+      </div>
+
+      <div class="fg">
+        <div class="rh"><label class="lbl" for="smin">최소 스코어</label><b id="sminv"></b></div>
+        <input type="range" id="smin" min="0" max="40" value="0">
+      </div>
+
+      <div class="fg">
+        <label class="cb"><input type="checkbox" id="fnew">오늘 등록만</label>
+        <label class="cb"><input type="checkbox" id="fsoon">D-3 이내만</label>
+        <label class="cb"><input type="checkbox" id="forg">주요 기관만</label>
+        <label class="cb"><input type="checkbox" id="fmulti">공고 2건 이상인 회사만</label>
+        <label class="cb"><input type="checkbox" id="group">회사별로 묶기</label>
+      </div>
+
+      <div class="fg">
+        <label class="lbl" for="sort">정렬</label>
+        <select id="sort">
+          <option value="score">스코어순</option>
+          <option value="deadline">마감임박순</option>
+          <option value="recent">최신순</option>
+          <option value="heat">인기도순</option>
+        </select>
+      </div>
+
+      <button id="reset">필터 초기화</button>
+    </aside>
+
+    <div id="listwrap">
+      <div id="bar"><span id="cnt"></span><span id="orgpill"></span><span id="hid"></span></div>
+      <div id="list"></div>
+      <button id="more" hidden></button>
+    </div>
+
+    <div id="detail"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+const PAGE = 50, GPAGE = 25, DAYS = 21;
+
+let ITEMS = [], META = {}, view = [], base = [], GROUPS = [],
+    shown = 0, threshold = 15, firstPaint = true;
+
+const $ = id => document.getElementById(id);
+const norm = s => (s || "").toLowerCase();
+const fmt = n => (n || 0).toLocaleString("ko-KR");
+const esc = s => (s || "").replace(/[&<>"]/g,
+  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* ── 상태 ↔ URL ─────────────────────────────────────── */
+function readState() {
+  const p = new URLSearchParams(location.search);
+  return {
+    cats: p.has("cats") ? (p.get("cats") ? p.get("cats").split(",") : []) : null,
+    inds: p.get("inds") ? p.get("inds").split(",") : [],
+    ots: p.get("ots") ? p.get("ots").split(",") : [],
+    q: p.get("q") || "", ex: p.get("ex") || "",
+    dmax: +(p.get("dmax") ?? 90), smin: +(p.get("smin") ?? 0),
+    fnew: p.get("new") === "1", fsoon: p.get("soon") === "1", forg: p.get("org") === "1",
+    fmulti: p.get("multi") === "1", group: p.get("group") === "1",
+    company: p.get("co") || "",
+    sort: p.get("sort") || "score",
+  };
+}
+function writeState(s) {
+  const p = new URLSearchParams();
+  p.set("cats", s.cats.join(","));
+  if (s.inds.length) p.set("inds", s.inds.join(","));
+  if (s.ots.length) p.set("ots", s.ots.join(","));
+  if (s.q) p.set("q", s.q);
+  if (s.ex) p.set("ex", s.ex);
+  if (s.dmax !== 90) p.set("dmax", s.dmax);
+  if (s.smin !== 0) p.set("smin", s.smin);
+  if (s.fnew) p.set("new", "1");
+  if (s.fsoon) p.set("soon", "1");
+  if (s.forg) p.set("org", "1");
+  if (s.fmulti) p.set("multi", "1");
+  if (s.group) p.set("group", "1");
+  if (s.company) p.set("co", s.company);
+  if (s.sort !== "score") p.set("sort", s.sort);
+  history.replaceState(null, "", location.pathname + "?" + p);
+}
+function currentState() {
+  return {
+    cats: [...document.querySelectorAll("#cats input:checked")].map(c => c.value),
+    inds: [...document.querySelectorAll("#inds .pk.on")].map(b => b.dataset.v),
+    ots: [...document.querySelectorAll("#ots .pk.on")].map(b => b.dataset.v),
+    q: $("q").value.trim(), ex: $("ex").value.trim(),
+    dmax: +$("dmax").value, smin: +$("smin").value,
+    fnew: $("fnew").checked, fsoon: $("fsoon").checked, forg: $("forg").checked,
+    fmulti: $("fmulti").checked, group: $("group").checked,
+    company: COMPANY,
+    sort: $("sort").value,
+  };
+}
+
+let COMPANY = "";   // 회사 하나만 보기. 회사 이름을 누르면 켜진다.
+function setCompany(name) {
+  COMPANY = (COMPANY === name) ? "" : name;   // 같은 회사를 다시 누르면 해제
+  apply();
+  $("listwrap").scrollTop = 0;
+}
+
+/* ── 필터링 · 전부 메모리에서, 네트워크 요청 0회 ────── */
+function apply() {
+  const s = currentState();
+  writeState(s);
+  const cats = new Set(s.cats);
+  // 아무것도 안 고른 칩 묶음은 '전체'를 뜻한다
+  const inds = s.inds.length ? new Set(s.inds) : null;
+  const ots = s.ots.length ? new Set(s.ots) : null;
+  const qs = s.q ? norm(s.q).split(/\s+/) : [];
+  const xs = s.ex ? norm(s.ex).split(/\s+/) : [];
+
+  // base = 마감일 조건만 뺀 결과. 활주로는 이걸로 그려서
+  // 날짜를 좁혀도 앞으로 21일의 전체 지형이 사라지지 않게 한다.
+  // pre = 업종·기업형태를 빼고 나머지를 모두 적용한 결과.
+  // 칩 옆 건수는 여기서 세야 "고르면 몇 건이 되는지"를 보여줄 수 있다.
+  const pre = ITEMS.filter(it => {
+    if (!cats.has(it.c)) return false;
+    if (it.days_left !== null && it.days_left < 0) return false;
+    if (it.score < s.smin) return false;
+    if (s.fnew && !it.is_new) return false;
+    if (s.fsoon && !(it.days_left !== null && it.days_left <= 3)) return false;
+    if (s.forg && !it.org_hit) return false;
+    if (s.fmulti && (it.on || 1) < 2) return false;
+    if (s.company && it.o !== s.company) return false;
+    if (qs.length || xs.length) {
+      const hay = it._h || (it._h = norm(it.t + " " + it.o + " " + it.p));
+      for (const t of qs) if (!hay.includes(t)) return false;
+      for (const t of xs) if (hay.includes(t)) return false;
+    }
+    return true;
+  });
+  base = pre.filter(it =>
+    (!inds || inds.has(it.ind)) && (!ots || ots.has(it.ot)));
+  drawPicks(pre, inds, ots);
+
+  view = s.dmax >= 90 ? base
+    : base.filter(it => it.days_left === null || it.days_left <= s.dmax);
+
+  const inf = 1e9;
+  view.sort({
+    score: (a, b) => b.score - a.score || (a.days_left ?? inf) - (b.days_left ?? inf),
+    deadline: (a, b) => (a.days_left ?? inf) - (b.days_left ?? inf) || b.score - a.score,
+    recent: (a, b) => (b.created || 0) - (a.created || 0),
+    heat: (a, b) => b.heat - a.heat || b.s - a.s,
+  }[s.sort]);
+
+  drawRunway(s.dmax);
+  GROUPS = s.group ? groupByOrg(view) : [];
+  shown = 0;
+  $("list").innerHTML = "";
+  $("cnt").innerHTML = s.group
+    ? `<span class="n">${fmt(GROUPS.length)}</span>개 회사 · <span class="n">${fmt(view.length)}</span>건`
+    : `<span class="n">${fmt(view.length)}</span>건`;
+  $("orgpill").innerHTML = s.company
+    ? `<button type="button" id="clrco">${esc(s.company)}</button>` : "";
+  if (s.company) $("clrco").onclick = () => setCompany(s.company);
+  $("hid").textContent = view.length < ITEMS.length
+    ? `${fmt(ITEMS.length - view.length)}건 걸러냄` : "";
+  render();
+}
+
+/* ── 업종 · 기업 형태 칩 ────────────────────────────── */
+const IND_ORDER = ["컨설팅", "투자·금융", "IT·웹·통신", "스타트업", "제조·화학",
+  "판매·유통", "미디어·디자인", "서비스업", "의료·제약·복지", "교육업",
+  "건설업", "공공·기관", "미상"];
+const OT_ORDER = ["대기업", "외국계기업", "중견기업", "중소기업", "스타트업",
+  "금융권", "공공기관/공기업", "비영리단체/협회/재단", "병원",
+  "동아리/학생자치단체", "기타", "미상"];
+
+function drawPicks(pre, inds, ots) {
+  fillPicks("inds", "ind", IND_ORDER, inds, pre.filter(i => !ots || ots.has(i.ot)));
+  fillPicks("ots", "ot", OT_ORDER, ots, pre.filter(i => !inds || inds.has(i.ind)));
+  $("indall").classList.toggle("act", !!inds);
+  $("otall").classList.toggle("act", !!ots);
+}
+
+function fillPicks(boxId, key, order, on, pool) {
+  const c = {};
+  for (const it of pool) c[it[key]] = (c[it[key]] || 0) + 1;
+  const names = [...new Set([...order.filter(n => c[n] || on?.has(n)),
+                             ...Object.keys(c).filter(n => !order.includes(n))])];
+  $(boxId).innerHTML = names.map(n => {
+    const sel = on?.has(n);
+    return `<button type="button" class="pk${sel ? " on" : ""}${c[n] ? "" : " dim"}"
+      data-v="${esc(n)}" aria-pressed="${!!sel}">${esc(n)}<span class="k">${fmt(c[n] || 0)}</span></button>`;
+  }).join("");
+}
+
+/* ── 시그니처: 마감 활주로 ──────────────────────────── */
+function drawRunway(dmax) {
+  const tot = new Array(DAYS).fill(0), mat = new Array(DAYS).fill(0);
+  for (const it of base) {
+    const d = it.days_left;
+    if (d === null || d < 0 || d >= DAYS) continue;
+    tot[d]++;
+    if (it.score >= threshold) mat[d]++;
+  }
+  const peak = Math.max(...tot, 1);
+
+  $("bars").innerHTML = tot.map((t, d) => {
+    const m = mat[d], rest = t - m;
+    const on = dmax >= 90 || d <= dmax;
+    const cls = `col${on ? " on" : ""}${d === dmax ? " cursor" : ""}`;
+    const delay = firstPaint ? `animation-delay:${d * 13}ms` : "animation:none";
+    const segs = t === 0
+      ? '<div class="zero"></div>'
+      : (rest ? `<div class="seg" style="height:${rest / peak * 100}%;${delay}"></div>` : "") +
+        (m ? `<div class="seg m" style="height:${m / peak * 100}%;${delay}"></div>` : "");
+    return `<div class="${cls}" data-d="${d}" role="button" tabindex="0"
+      title="D-${d} · 마감 ${t}건${m ? ` · 내 조건 ${m}건` : ""}">${segs}</div>`;
+  }).join("");
+
+  // D-3 구간은 막대 대신 눈금 위 얇은 크림슨 선으로만 표시한다
+  $("ticks").innerHTML =
+    `<div class="soonline" style="width:${4 / DAYS * 100}%"></div>` +
+    [0, 7, 14, 20].map(d =>
+      `<span style="left:${(d + .5) / DAYS * 100}%">${d === 0 ? "오늘" : "D-" + d}</span>`).join("");
+
+  const sum = tot.reduce((a, b) => a + b, 0), ms = mat.reduce((a, b) => a + b, 0);
+  $("rwnote").textContent = `${fmt(sum)}건 마감 · 내 조건 ${fmt(ms)}건`;
+  firstPaint = false;
+}
+
+/* ── 원장 행 ────────────────────────────────────────── */
+/* view 를 회사 단위로 묶는다. 회사 순서는 그 회사의 최고 스코어 순. */
+function groupByOrg(rows) {
+  const m = new Map();
+  for (const it of rows) {
+    const k = it.o || "(기관 미상)";
+    let g = m.get(k);
+    if (!g) m.set(k, g = { org: k, items: [], best: -99, soon: 1e9 });
+    g.items.push(it);
+    g.best = Math.max(g.best, it.score);
+    if (it.days_left !== null) g.soon = Math.min(g.soon, it.days_left);
+  }
+  return [...m.values()].sort((a, b) => b.best - a.best || b.items.length - a.items.length);
+}
+
+function render() {
+  const grouped = $("group").checked;
+  $("list").classList.toggle("grouped", grouped);
+  const frag = document.createDocumentFragment();
+
+  if (grouped) {
+    const gs = GROUPS.slice(shown, shown + GPAGE);
+    for (const g of gs) {
+      const h = document.createElement("div");
+      h.className = "gh";
+      h.innerHTML =
+        `<span class="gn">${esc(g.org)}</span>
+         <span class="gc">공고 ${g.items.length}건</span>
+         <span class="gm">최고 ${g.best}점 · ${
+           g.soon === 1e9 ? "상시" : "가장 급한 D-" + g.soon}</span>`;
+      h.querySelector(".gn").onclick = () => setCompany(g.org);
+      frag.appendChild(h);
+      for (const it of g.items) frag.appendChild(row(it));
+    }
+    shown += gs.length;
+    const rest = GROUPS.length - shown;
+    $("more").hidden = rest <= 0;
+    $("more").textContent = `${fmt(Math.min(rest, GPAGE))}개 회사 더 보기 · 남은 ${fmt(rest)}곳`;
+  } else {
+    const slice = view.slice(shown, shown + PAGE);
+    for (const it of slice) frag.appendChild(row(it));
+    shown += slice.length;
+    const rest = view.length - shown;
+    $("more").hidden = rest <= 0;
+    $("more").textContent = `${fmt(Math.min(rest, PAGE))}건 더 보기 · 남은 ${fmt(rest)}건`;
+  }
+
+  $("list").appendChild(frag);
+  if (!view.length) {
+    $("list").innerHTML =
+      '<div class="empty">조건에 맞는 공고가 없다.<br>왼쪽에서 조건을 넓혀 보라.</div>';
+  }
+}
+
+function row(it) {
+  const el = document.createElement("div");
+  const d = it.days_left;
+  const soon = d !== null && d <= 3;
+  const near = d !== null && d <= 7;
+  const match = it.score >= threshold;
+  el.className = "row" + (soon ? " soon" : "") + (match ? " match" : "");
+  el.dataset.id = it.id;
+
+  const dd = d === null
+    ? '<span class="dd always">상시</span>'
+    : `<span class="dd${soon ? " soon" : near ? " near" : ""}">D-${d}</span>`;
+
+  const chips = chipsOf(it.kw).slice(0, 5).map(k =>
+    `<span class="chip${k.w < 0 ? " neg" : k.t ? " t" : ""}">${esc(k.k)}</span>`).join("");
+
+  el.innerHTML =
+    `<div class="gut">${dd}<span class="sc${match ? " hi" : ""}">${it.score}</span></div>
+     <div>
+       <div class="ttl">${it.is_new ? '<span class="new">NEW</span>' : ""}${esc(it.t)}</div>
+       <div class="meta">
+         <button type="button" class="orgbtn">${esc(it.o || "-")}</button>
+         ${(it.on || 1) > 1 ? `<span class="omore">이 회사 ${it.on}건</span>` : ""}
+         <span class="cat">${esc(it.ind)}</span>
+         ${it.img ? '<span class="imgonly" title="본문이 포스터 이미지라 키워드 검색에 걸리지 않는다">본문 이미지</span>' : ""}
+         <span class="num">~${it.cd || "상시"}</span>
+         <span class="num">조회 ${fmt(it.v)}</span>
+         <span class="num">스크랩 ${fmt(it.s)}</span>
+       </div>
+       ${chips ? `<div class="chips">${chips}</div>` : ""}
+       ${it.p ? `<div class="prev">${esc(it.p.slice(0, 190))}</div>` : ""}
+     </div>`;
+
+  el.onclick = e => {
+    // 회사 이름이나 '이 회사 N건'을 누르면 그 회사만 본다
+    if (e.target.closest(".orgbtn, .omore")) {
+      e.stopPropagation();
+      setCompany(it.o);
+      return;
+    }
+    openDetail(it, el);
+  };
+  return el;
+}
+
+function chipsOf(kw) {
+  const m = new Map();
+  for (const k of kw || []) {
+    const p = m.get(k.k);
+    if (!p || (k.t && !p.t)) m.set(k.k, k);
+  }
+  return [...m.values()].sort((a, b) => (b.t - a.t) || (b.w - a.w));
+}
+
+/* ── 상세 ───────────────────────────────────────────── */
+function openDetail(it, el) {
+  document.querySelectorAll(".row.sel").forEach(r => r.classList.remove("sel"));
+  el.classList.add("sel");
+  $("main").classList.add("open");
+
+  const chips = chipsOf(it.kw).map(k =>
+    `<span class="chip${k.w < 0 ? " neg" : k.t ? " t" : ""}">${esc(k.k)} ${
+      k.t ? k.w * 2 : k.w > 0 ? "+" + k.w : k.w}</span>`).join("");
+
+  $("detail").innerHTML =
+    `<div class="dtop">
+       <h2>${esc(it.t)}</h2>
+       <button id="dclose">닫기</button>
+     </div>
+     <dl class="dkv">
+       <dt>기관</dt><dd class="tx">${esc(it.o || "-")}${it.org_hit ? " · 주요 기관" : ""}</dd>
+       <dt>분류</dt><dd class="tx">${esc(it.c)}</dd>
+       <dt>업종</dt><dd class="tx">${esc(it.ind)} · ${esc(it.ot)}</dd>
+       <dt>모집</dt><dd>${it.sd || "-"} ~ ${it.cd || "상시"}</dd>
+       <dt>남은</dt><dd>${it.days_left === null ? "상시" : "D-" + it.days_left}</dd>
+       <dt>스코어</dt><dd>${it.score}</dd>
+       <dt>지표</dt><dd>조회 ${fmt(it.v)} · 스크랩 ${fmt(it.s)} · 하루 ${it.heat}</dd>
+     </dl>
+     ${chips ? `<div class="dsec">스코어 근거</div><div class="chips">${chips}</div>` : ""}
+     <div class="dsec">본문</div>
+     <div class="dbody">${esc(it.p) || "아직 본문을 받지 않았다. 원문에서 확인하라."}</div>
+     <div class="dlinks">
+       <a href="${it.u}" target="_blank" rel="noopener">링커리어 원문</a>
+       ${it.hp ? `<a class="alt" href="${esc(it.hp)}" target="_blank" rel="noopener">기관 홈페이지</a>` : ""}
+     </div>`;
+  $("dclose").onclick = e => {
+    e.stopPropagation();
+    $("main").classList.remove("open");
+    document.querySelectorAll(".row.sel").forEach(r => r.classList.remove("sel"));
+  };
+  if (innerWidth <= 920) $("detail").scrollIntoView({ behavior: "smooth" });
+}
+
+/* ── 초기화 ─────────────────────────────────────────── */
+function buildCats() {
+  const c = {};
+  for (const it of ITEMS) c[it.c] = (c[it.c] || 0) + 1;
+  const order = ["인턴·채용", "공모전", "대외활동", "동아리", "교육"];
+  const rank = t => { const i = order.indexOf(t); return i < 0 ? 99 : i; };
+  const types = Object.keys(c).sort((a, b) => rank(a) - rank(b));
+  const on = readState().cats || types;
+  $("cats").innerHTML = types.map(t =>
+    `<label class="cb"><input type="checkbox" value="${esc(t)}"${on.includes(t) ? " checked" : ""}>
+     ${esc(t)}<span class="ct">${fmt(c[t])}</span></label>`).join("");
+  // 분야가 하나뿐이면 고를 것이 없다. 칸만 차지하므로 접는다.
+  $("catbox").hidden = types.length <= 1;
+}
+
+function applyState(s) {
+  // 칩을 먼저 그려둬야 apply() 가 DOM 에서 선택 상태를 읽을 수 있다.
+  // 여기 건수는 임시값이고, 곧바로 apply() 안의 drawPicks 가 정확히 다시 센다.
+  fillPicks("inds", "ind", IND_ORDER, s.inds.length ? new Set(s.inds) : null, ITEMS);
+  fillPicks("ots", "ot", OT_ORDER, s.ots.length ? new Set(s.ots) : null, ITEMS);
+  $("q").value = s.q; $("ex").value = s.ex;
+  $("dmax").value = s.dmax; $("smin").value = s.smin;
+  $("fnew").checked = s.fnew; $("fsoon").checked = s.fsoon; $("forg").checked = s.forg;
+  $("fmulti").checked = s.fmulti; $("group").checked = s.group;
+  COMPANY = s.company;
+  $("sort").value = s.sort;
+  syncLabels();
+}
+function syncLabels() {
+  const d = +$("dmax").value, sm = +$("smin").value;
+  $("dmaxv").textContent = d >= 90 ? "제한 없음" : `D-${d} 이내`;
+  $("sminv").textContent = sm === 0 ? "제한 없음" : `${sm}점 이상`;
+}
+
+function figures() {
+  $("f-total").textContent = fmt(ITEMS.length);
+  $("f-new").textContent = fmt(ITEMS.filter(i => i.is_new).length);
+  $("f-soon").textContent = fmt(ITEMS.filter(i =>
+    i.days_left !== null && i.days_left >= 0 && i.days_left <= 3).length);
+  $("f-match").textContent = fmt(ITEMS.filter(i => i.score >= threshold).length);
+  $("f-gen").textContent = "수집 " + (META.generated_at || "").replace("T", " ").slice(5, 16);
+  const io = META.image_only || 0, nf = META.not_fetched || 0;
+  const parts = ["제목과 본문 미리보기를 함께 훑는다."];
+  if (io) parts.push(`${fmt(io)}건은 본문이 포스터 이미지뿐이라 제목과 기관만 걸린다.`);
+  if (nf) parts.push(`${fmt(nf)}건은 아직 본문을 못 받았다.`);
+  $("qhint").textContent = parts.join(" ");
+}
+
+function wire() {
+  const deb = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+  ["q", "ex"].forEach(id => $(id).addEventListener("input", deb(apply, 170)));
+  ["dmax", "smin"].forEach(id =>
+    $(id).addEventListener("input", () => { syncLabels(); apply(); }));
+  ["fnew", "fsoon", "forg", "fmulti", "group", "sort"]
+    .forEach(id => $(id).addEventListener("change", apply));
+  $("cats").addEventListener("change", apply);
+  $("more").onclick = render;
+  $("breload").onclick = () => location.reload();
+
+  // 업종·기업형태 칩: 눌러서 켜고 끈다. 라벨 옆 '전체' 는 그 묶음만 해제한다.
+  for (const box of ["inds", "ots"]) {
+    $(box).addEventListener("click", e => {
+      const b = e.target.closest(".pk");
+      if (!b) return;
+      b.classList.toggle("on");
+      apply();
+    });
+  }
+  $("indall").onclick = () => {
+    document.querySelectorAll("#inds .pk.on").forEach(b => b.classList.remove("on"));
+    apply();
+  };
+  $("otall").onclick = () => {
+    document.querySelectorAll("#ots .pk.on").forEach(b => b.classList.remove("on"));
+    apply();
+  };
+
+  // 활주로에서 날짜를 고르면 마감 슬라이더가 거기까지 좁혀진다.
+  // 같은 막대를 다시 누르면 풀려서 전체 보기로 돌아간다.
+  const pick = d => {
+    $("dmax").value = (+$("dmax").value === d) ? 90 : d;
+    syncLabels();
+    apply();
+  };
+  $("bars").addEventListener("click", e => {
+    const c = e.target.closest(".col"); if (c) pick(+c.dataset.d);
+  });
+  $("bars").addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const c = e.target.closest(".col"); if (c) { e.preventDefault(); pick(+c.dataset.d); }
+  });
+
+  $("reset").onclick = () => {
+    history.replaceState(null, "", location.pathname);
+    COMPANY = "";
+    document.querySelectorAll("#cats input").forEach(c => c.checked = true);
+    applyState(readState());
+    apply();
+  };
+  $("listwrap").addEventListener("scroll", () => {
+    const e = $("listwrap");
+    if (!$("more").hidden && e.scrollTop + e.clientHeight >= e.scrollHeight - 300) render();
+  });
+  $("theme").onclick = () => {
+    const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = t;
+    $("theme").textContent = t === "dark" ? "라이트" : "다크";
+    localStorage.setItem("theme", t);
+  };
+}
+
+/* ── 갱신 감시 · 가벼운 meta.json 만 본다 ───────────── */
+function poll() {
+  setInterval(async () => {
+    try {
+      const m = await (await fetch("meta.json?t=" + Date.now(), { cache: "no-store" })).json();
+      if (m.generated_ms && m.generated_ms > (META.generated_ms || 0)) {
+        const diff = m.count - (META.count || 0);
+        $("btext").textContent = diff > 0
+          ? `새 공고 ${diff}건이 들어왔다` : "공고 데이터가 갱신됐다";
+        $("banner").style.display = "flex";
+      }
+    } catch (e) { /* 수집이 도는 중이면 잠깐 실패한다 */ }
+  }, 300000);
+}
+
+(async function init() {
+  const saved = localStorage.getItem("theme");
+  if (saved) {
+    document.documentElement.dataset.theme = saved;
+    $("theme").textContent = saved === "dark" ? "라이트" : "다크";
+  }
+  let d;
+  try {
+    d = await (await fetch("data.json", { cache: "no-store" })).json();
+  } catch (e) {
+    document.body.innerHTML =
+      '<div class="empty" style="padding:64px">data.json 을 읽지 못했다.<br><br>' +
+      '이 파일을 더블클릭해서 열면 브라우저가 막는다.<br>' +
+      '터미널에서 <b>python serve.py</b> 를 실행한 뒤 ' +
+      '<b>http://localhost:8000/dashboard.html</b> 로 들어가라.</div>';
+    return;
+  }
+  ITEMS = d.items; META = d.meta || {};
+  threshold = META.threshold || 15;
+  buildCats();
+  applyState(readState());
+  figures();
+  wire();
+  apply();
+  poll();
+})();
+</script>
+</body>
+</html>

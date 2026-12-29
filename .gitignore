@@ -1,0 +1,9 @@
+# 수집 결과와 실행 기록은 각자 PC에서 만들어진다
+linkareer.db
+linkareer.db-*
+data.json
+data.json.gz
+meta.json
+*.log
+__pycache__/
+.claude/

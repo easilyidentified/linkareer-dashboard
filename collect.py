@@ -97,12 +97,24 @@ def log(msg):
     print(f"[{datetime.now(KST):%H:%M:%S}] {msg}", flush=True)
 
 
+# 링커리어는 시간당 약 450건까지만 받고 그 뒤로는 HTTP 429 로 거절한다.
+# 한 번 걸리면 한 시간쯤 풀리지 않으므로 재시도하지 않고 이번 실행의 요청을 멈춘다.
+rate_limited = False
+
+
 def gql(query, variables=None):
     """GraphQL 요청. 실패 시 지수 백오프 3회, 그래도 실패하면 None."""
+    global rate_limited
+    if rate_limited:
+        return None
     payload = {"query": query, "variables": variables or {}}
     for attempt in range(3):
         try:
             r = session.post(API, json=payload, timeout=30)
+            if r.status_code == 429:
+                rate_limited = True
+                log("  ! 요청 한도 초과(HTTP 429) — 이번 실행은 여기까지. 다음 실행에서 이어받는다")
+                return None
             if r.status_code != 200:
                 raise RuntimeError(f"HTTP {r.status_code}")
             body = r.json()
@@ -408,6 +420,8 @@ def fill_details(conn, limit=None):
     log(f"  상세 수집 대상 {len(rows)}건 (예상 {est:.0f}분)")
     done = 0
     for i, row in enumerate(rows, 1):
+        if rate_limited:
+            break
         a = fetch_detail(row["id"])
         if a:
             save_detail(conn, a)
@@ -502,7 +516,7 @@ def mode_refresh(conn):
     """OPEN 목록에 없는 건을 마감 처리하고 메타데이터를 갱신."""
     log("=== --refresh ===")
     seen, added = collect_lists(conn, list(TYPES))
-    if not seen:
+    if not seen or rate_limited:
         log("목록 수집 실패 — 마감 처리를 건너뜀(오판 방지)")
         return
     known = {
